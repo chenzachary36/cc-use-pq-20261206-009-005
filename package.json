@@ -1,0 +1,13 @@
+{
+  "name": "service-disclosure-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": "22.23.4", "npm": "10.9.9"},
+  "scripts": {
+    "start": "node src/server.js",
+    "build": "node scripts/build.js",
+    "test": "node --test test/*.test.js",
+    "acceptance": "node test/acceptance.js"
+  }
+}
