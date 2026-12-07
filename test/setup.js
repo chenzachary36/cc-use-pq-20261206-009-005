@@ -42,8 +42,9 @@ export async function fixture(t,{leaseMs=1000}={}){
   const transport=name=>client(server.url,accounts[name].credential);
   const request=(name,path,method,body,headers)=>transport(name).request('/v1/'+path,method,body,headers);
   async function enroll(id,kind,region){
-    const material=region?keys():{};
-    const input={id,kind,...(region?{region,publicKey:material.publicKey}:{})};
+    const endpoint=kind==='dealer'||kind==='partner';
+    const material=endpoint?keys():{};
+    const input={id,kind,...(region?{region}:{}),...(endpoint?{publicKey:material.publicKey}:{})};
     const result=await request('admin','actors','POST',input);
     accounts[id]={...result,...material};
     return accounts[id];
@@ -52,19 +53,29 @@ export async function fixture(t,{leaseMs=1000}={}){
   await enroll('garage','partner','eu-central');
   await enroll('alternate','partner','eu-central');
   await enroll('other-shop','dealer','eu-west');
-  await enroll('reviewer','approver');
+  await enroll('reviewer-west','approver','eu-west');
+  await enroll('reviewer-central','approver','eu-central');
   await enroll('auditor','auditor');
-  const rule=async(fields=['model','fault','mileageBand','shopNote'],overrides={})=>
-    request('reviewer','policies','POST',{
-      purpose:'repair',source:'eu-west',target:'eu-central',expectedRevision:0,
+  const reviewer={export:'reviewer-west',import:'reviewer-central'};
+  const ruleSide=(side,fields=['model','fault','mileageBand','shopNote'],overrides={})=>
+    request(reviewer[side],'policies','POST',{
+      side,purpose:'repair',source:'eu-west',target:'eu-central',expectedRevision:0,
       fields,maxSeconds:600,maxDeliveries:8,...overrides
     });
+  const rule=async(fields,overrides={})=>({
+    export:await ruleSide('export',fields,overrides),
+    import:await ruleSide('import',fields,overrides)
+  });
   const openCase=(id='case-one',partner='garage',purpose='repair',dealer='dealer')=>
     request(dealer,'cases','POST',{id,partner,purpose,subject:'anonymous-reference'});
-  const grant=(policy,fields=['model','fault'],id='case-one',seconds=120)=>
-    request('reviewer','permissions','POST',{case:id,policy:policy.id,fields,seconds});
-  const revoke=(id,reason='Customer withdrew permission')=>
-    request('reviewer','permissions/'+id+'/revoke','POST',{reason});
+  const grantSide=(side,policy,fields=['model','fault'],id='case-one',seconds=120)=>
+    request(reviewer[side],'permissions','POST',{case:id,policy:policy.id,fields,seconds});
+  const grant=async(policies,fields=['model','fault'],id='case-one',seconds=120)=>({
+    export:await grantSide('export',policies.export,fields,id,seconds),
+    import:await grantSide('import',policies.import,fields,id,seconds)
+  });
+  const revoke=(id,side='export',reason='Customer withdrew permission')=>
+    request(reviewer[side],'permissions/'+id+'/revoke','POST',{reason});
   const sample={model:'sample-bike',fault:'cosmetic',part:'cover',
     quantity:2,customerRef:'private-code',shopNote:'Sensitive service note',mileageBand:'under-1000'};
   const envelope=(ordinal=1,record=sample,id='case-one',name='dealer')=>
@@ -83,9 +94,10 @@ export async function fixture(t,{leaseMs=1000}={}){
   };
   const confirm=(offer,name='garage',overrides={})=>request(name,'receipts','POST',receipt(offer,name,overrides));
   const prepare=async(fields=['model','fault'],limit=8)=>{
-    const p=await rule(['model','fault','mileageBand','shopNote'],{maxDeliveries:limit});
+    const policies=await rule(['model','fault','mileageBand','shopNote'],{maxDeliveries:limit});
     await openCase();
-    return grant(p,fields);
+    const permits=await grant(policies,fields);
+    return {policies,permits};
   };
   const status=(id,name='dealer')=>request(name,'deliveries/'+id);
   const history=(name='dealer',id='case-one')=>request(name,'cases/'+id+'/history');
@@ -104,8 +116,9 @@ export async function fixture(t,{leaseMs=1000}={}){
     }while(after!==null);
     return entries;
   };
-  return {root,location,master,secret,accounts,localKey,request,transport,enroll,rule,openCase,grant,revoke,
-    sample,envelope,submit,getQueue,offer,payload,receipt,confirm,prepare,status,history,local,logs,
+  return {root,location,master,secret,accounts,localKey,request,transport,enroll,rule,ruleSide,
+    openCase,grant,grantSide,revoke,sample,envelope,submit,getQueue,offer,payload,receipt,confirm,
+    prepare,status,history,local,logs,
     address:()=>server.url,advance:delta=>{now+=delta;},stop:()=>server.close(),
     async reopen(){await server.close();await launch();}};
 }

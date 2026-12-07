@@ -53,7 +53,7 @@ test('expiry releases old lease and historical receipt cannot be forged or assig
 
 test('revocation closes pending messages but confirmed deliveries remain historical',async t=>{
   const f=await fixture(t);
-  const granted=await f.prepare();
+  const {permits}=await f.prepare();
   const a=(await f.submit()).deliveries[0];
   const b=(await f.submit(2)).deliveries[0];
   const first=await f.offer(a.id);
@@ -61,9 +61,9 @@ test('revocation closes pending messages but confirmed deliveries remain histori
   await f.payload(first);
   const receipt=await f.confirm(first);
   await f.payload(second);
-  assert.equal((await f.revoke(granted.id)).status,'revoked');
+  assert.equal((await f.revoke(permits.export.id,'export')).status,'revoked');
   assert.equal((await f.status(a.id)).status,'confirmed');
-  assert.equal((await f.status(b.id)).reason,'revoked');
+  assert.equal((await f.status(b.id)).reason,'export_revoked');
   assert.equal((await f.confirm(first)).digest,receipt.digest);
   await reject(f.confirm(second),410,'LEASE_INACTIVE');
   await reject(f.payload(first),410,'LEASE_INACTIVE');

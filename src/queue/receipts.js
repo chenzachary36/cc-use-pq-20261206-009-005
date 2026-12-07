@@ -36,7 +36,8 @@ export function recordReceipt(db,partner,input,at) {
   db.run('INSERT INTO receipts VALUES (?,?,?,?,?)',row.id,canonical(body),input.signature,receiptDigest,at);
   db.run("UPDATE deliveries SET status='confirmed' WHERE id=?",row.id);
   audit(db,at,partner.id,'delivery.confirmed',row.id,{
-    permission:row.permission,digest:receiptDigest,fields:JSON.parse(row.field_names)
+    exportPermission:row.export_permission,importPermission:row.import_permission,
+    digest:receiptDigest,fields:JSON.parse(row.field_names)
   });
   return {delivery:row.id,digest:receiptDigest,acceptedAt:at,repeated:false,status:'confirmed'};
 }
@@ -47,5 +48,6 @@ export function receiptInfo(db,actor,id) {
     actor.id===submission.sender,404,'DELIVERY_UNKNOWN');
   const receipt=get(db.one('SELECT * FROM receipts WHERE delivery=?',row.id),'RECEIPT_UNKNOWN');
   return {delivery:row.id,body:JSON.parse(receipt.signed_body),signature:receipt.signature,
-    digest:receipt.receipt_digest,receivedAt:receipt.received_at,permission:row.permission};
+    digest:receipt.receipt_digest,receivedAt:receipt.received_at,
+    permissions:{export:row.export_permission,import:row.import_permission}};
 }

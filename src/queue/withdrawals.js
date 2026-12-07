@@ -31,6 +31,7 @@ export function deliveryStatus(db,actor,id){
   const receipt=db.one('SELECT receipt_digest,received_at FROM receipts WHERE delivery=?',row.id);
   return {
     delivery:id,case:source.case_id,ordinal:source.ordinal,recipient:row.recipient,
+    permissions:{export:row.export_permission,import:row.import_permission},
     fields:JSON.parse(row.field_names),status:row.status,reason:row.reason,
     responsePreparedAt:row.payload_offered_at,
     receipt:receipt?{digest:receipt.receipt_digest,at:receipt.received_at}:null

@@ -18,9 +18,14 @@ export function caseHistory(db,actor,id,after,limit) {
     entries.push({
       submission:row.id,ordinal:row.ordinal,createdAt:row.created_at,
       deliveries:visible.map(item=>{
-        const grant=permission(db,item.permission);
+        const basis={
+          export:permission(db,item.export_permission),
+          import:permission(db,item.import_permission)
+        };
         return {
-          id:item.id,permission:item.permission,policy:grant.policy_id,
+          id:item.id,
+          permissions:{export:item.export_permission,import:item.import_permission},
+          policies:{export:basis.export.policy_id,import:basis.import.policy_id},
           recipient:item.recipient,fields:JSON.parse(item.field_names),status:item.status,
           reason:item.reason,leaseIssuedAt:item.offered_at,responsePreparedAt:item.payload_offered_at,
           receipt:item.receipt_digest?{digest:item.receipt_digest,at:item.received_at}:null
@@ -33,13 +38,14 @@ export function caseHistory(db,actor,id,after,limit) {
 
 export function policyImpact(db,actor,policyId){
   const policy=get(db.one('SELECT * FROM policies WHERE id=?',policyId),'POLICY_UNKNOWN');
+  const column=policy.side==='export'?'d.export_permission':'d.import_permission';
   const active=db.all(`SELECT p.id,p.case_id,p.expires_at,p.revoked_at,p.revoke_reason,
-    (SELECT count(*) FROM deliveries d WHERE d.permission=p.id AND d.status='queued') AS queued,
-    (SELECT count(*) FROM deliveries d WHERE d.permission=p.id AND d.status='leased') AS leased,
-    (SELECT count(*) FROM deliveries d WHERE d.permission=p.id AND d.status='confirmed') AS confirmed,
-    (SELECT count(*) FROM deliveries d WHERE d.permission=p.id AND d.status='cancelled') AS cancelled
+    (SELECT count(*) FROM deliveries d WHERE ${column}=p.id AND d.status='queued') AS queued,
+    (SELECT count(*) FROM deliveries d WHERE ${column}=p.id AND d.status='leased') AS leased,
+    (SELECT count(*) FROM deliveries d WHERE ${column}=p.id AND d.status='confirmed') AS confirmed,
+    (SELECT count(*) FROM deliveries d WHERE ${column}=p.id AND d.status='cancelled') AS cancelled
     FROM permissions p WHERE p.policy_id=? ORDER BY p.granted_at,p.id`,policyId);
-  return {policy:policyId,revision:policy.revision,active:policy.superseded_at===null,
+  return {policy:policyId,side:policy.side,revision:policy.revision,active:policy.superseded_at===null,
     permissions:active.map(row=>({
       permission:row.id,case:row.case_id,expiresAt:row.expires_at,revokedAt:row.revoked_at,
       deliveries:{queued:row.queued,leased:row.leased,confirmed:row.confirmed,cancelled:row.cancelled}

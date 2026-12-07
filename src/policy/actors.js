@@ -41,6 +41,9 @@ export function register(db,admin,input,at) {
   if (endpoint) {
     enumeration(input.region,regions,'region');
     publicKey(input.publicKey);
+  } else if (kind==='approver') {
+    enumeration(input.region,regions,'region');
+    requireThat(!Object.hasOwn(input,'publicKey'),422,'ROLE_FIELDS_INVALID');
   } else {
     requireThat(!Object.hasOwn(input,'region') && !Object.hasOwn(input,'publicKey'),422,'ROLE_FIELDS_INVALID');
   }

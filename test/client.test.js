@@ -71,7 +71,7 @@ test('unconfirmed local evidence can renew a lease without changing received dat
 
 test('locally prepared data with expired permission cannot be reconfirmed',async t=>{
   const f=await fixture(t);
-  const grant=await f.prepare();
+  const {permits}=await f.prepare();
   const id=(await f.submit()).deliveries[0].id;
   const real=f.transport('garage');
   const interrupted={
@@ -81,7 +81,7 @@ test('locally prepared data with expired permission cannot be reconfirmed',async
     }
   };
   await assert.rejects((await f.local('garage',interrupted)).receive(id),/Disconnected/);
-  await f.revoke(grant.id);
+  await f.revoke(permits.export.id,'export');
   const live=await f.local();
   await reject(live.receive(id),410,'DELIVERY_FINISHED');
   await reject(live.stored(id),409,'NOT_CONFIRMED');
@@ -135,9 +135,11 @@ test('integrity inspection reconciles case, permission, encrypted payload and si
   const received=await f.offer(first.deliveries[0].id);
   await f.payload(received);
   await f.confirm(received);
-  await f.revoke(old.id);
-  const fresh=await f.grant(p);
-  const newDelivery=await f.request('dealer','submissions/'+second.id+'/reissue','POST',{permission:fresh.id});
+  await f.revoke(old.export.id,'export');
+  const fresh=await f.grantSide('export',p.export);
+  const newDelivery=await f.request('dealer','submissions/'+second.id+'/reissue','POST',{
+    exportPermission:fresh.id,importPermission:old.import.id
+  });
   await (await f.local()).receive(newDelivery.id);
   const before=await f.request('auditor','integrity');
   assert.deepEqual(before.store,{cases:1,submissions:2,deliveries:3,receipts:2});

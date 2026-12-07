@@ -13,6 +13,7 @@ CREATE TABLE actors (
 ) STRICT;
 CREATE TABLE policies (
   id TEXT PRIMARY KEY,
+  side TEXT NOT NULL CHECK(side IN ('export','import')),
   purpose TEXT NOT NULL,
   source_region TEXT NOT NULL,
   target_region TEXT NOT NULL,
@@ -23,9 +24,9 @@ CREATE TABLE policies (
   approved_by TEXT NOT NULL REFERENCES actors(id),
   activated_at INTEGER NOT NULL,
   superseded_at INTEGER,
-  UNIQUE(purpose,source_region,target_region,revision)
+  UNIQUE(side,purpose,source_region,target_region,revision)
 ) STRICT;
-CREATE UNIQUE INDEX current_policy ON policies(purpose,source_region,target_region)
+CREATE UNIQUE INDEX current_policy ON policies(side,purpose,source_region,target_region)
   WHERE superseded_at IS NULL;
 CREATE TABLE cases (
   id TEXT PRIMARY KEY,
@@ -39,6 +40,7 @@ CREATE TABLE cases (
 CREATE TABLE permissions (
   id TEXT PRIMARY KEY,
   case_id TEXT NOT NULL REFERENCES cases(id),
+  side TEXT NOT NULL CHECK(side IN ('export','import')),
   policy_id TEXT NOT NULL REFERENCES policies(id),
   fields TEXT NOT NULL,
   expires_at INTEGER NOT NULL,
@@ -47,7 +49,7 @@ CREATE TABLE permissions (
   revoked_at INTEGER,
   revoke_reason TEXT
 ) STRICT;
-CREATE UNIQUE INDEX current_permission ON permissions(case_id) WHERE revoked_at IS NULL;
+CREATE UNIQUE INDEX current_permission ON permissions(case_id,side) WHERE revoked_at IS NULL;
 CREATE TABLE submissions (
   id TEXT PRIMARY KEY,
   case_id TEXT NOT NULL REFERENCES cases(id),
@@ -62,7 +64,8 @@ CREATE TABLE submissions (
 CREATE TABLE deliveries (
   id TEXT PRIMARY KEY,
   submission TEXT NOT NULL REFERENCES submissions(id),
-  permission TEXT NOT NULL REFERENCES permissions(id),
+  export_permission TEXT NOT NULL REFERENCES permissions(id),
+  import_permission TEXT NOT NULL REFERENCES permissions(id),
   recipient TEXT NOT NULL REFERENCES actors(id),
   field_names TEXT NOT NULL,
   content_digest TEXT NOT NULL,
@@ -74,9 +77,11 @@ CREATE TABLE deliveries (
   lease TEXT UNIQUE,
   expires_at INTEGER,
   payload_offered_at INTEGER,
-  UNIQUE(submission,permission)
+  UNIQUE(submission,export_permission,import_permission)
 ) STRICT;
 CREATE INDEX recipient_queue ON deliveries(recipient,status,created_at,id);
+CREATE INDEX delivery_export_permission ON deliveries(export_permission);
+CREATE INDEX delivery_import_permission ON deliveries(import_permission);
 CREATE TABLE receipts (
   delivery TEXT PRIMARY KEY REFERENCES deliveries(id),
   signed_body TEXT NOT NULL,
@@ -94,5 +99,5 @@ CREATE TABLE audit (
   previous TEXT NOT NULL,
   mac TEXT NOT NULL UNIQUE
 ) STRICT;
-PRAGMA user_version=1;
+PRAGMA user_version=2;
 `;

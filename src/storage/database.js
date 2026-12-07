@@ -9,7 +9,7 @@ export function database(path, key) {
     db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;');
     db.exec('PRAGMA journal_mode=WAL; BEGIN IMMEDIATE;');
     const { user_version } = db.prepare('PRAGMA user_version').get();
-    requireThat(user_version === 0 || user_version === 1, 500, 'DATABASE_VERSION_UNSUPPORTED');
+    requireThat(user_version === 0 || user_version === 2, 500, 'DATABASE_VERSION_UNSUPPORTED');
     if (user_version === 0) {
       db.exec(schema);
       db.prepare('INSERT INTO meta VALUES (?,?)').run('key_check', hmac(key,'db-key', 'service-disclosure'));
